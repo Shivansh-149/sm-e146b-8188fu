@@ -1,0 +1,67 @@
+name: Build 8188fu.ko for SM-E146B (5.15.180)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-module:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git \
+            libelf-dev libssl-dev python3 wget dwarves cpio zstd
+
+      - name: Download exact AOSP Clang r450784d (14.0.6)
+        run: |
+          mkdir -p clang
+          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r450784d.tar.gz -O clang.tar.gz
+          tar -xzf clang.tar.gz -C clang
+          rm clang.tar.gz
+
+      - name: Clone Android13 5.15 GKI Kernel Source
+        run: |
+          git clone --depth=1 -b android13-5.15-lts https://android.googlesource.com/kernel/common kernel
+          cd kernel
+          COMMIT=$(git log --grep="5.15.180" -n 1 --format="%H")
+          if [ -n "$COMMIT" ]; then git checkout "$COMMIT"; fi
+
+      - name: Clone RTL8188FU Driver (Kernel 5.15 compatible)
+        run: |
+          git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
+          sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
+
+      - name: Configure Kernel & Match Vermagic
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
+          ./scripts/config --set-str LOCALVERSION "-android13-3-31192385"
+          ./scripts/config --disable LOCALVERSION_AUTO
+          ./scripts/config --enable MODULES
+          ./scripts/config --enable MODVERSIONS
+          ./scripts/config --module CFG80211
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) modules_prepare
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) vmlinux modules
+
+      - name: Compile 8188fu.ko Out-of-Tree Module
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            KVER="5.15.180-android13-3-31192385" \
+            modules -j$(nproc)
+
+      - name: Verify Vermagic & Prepare Artifact
+        run: |
+          modinfo rtl8188fu/8188fu.ko
+          mkdir -p out
+          cp rtl8188fu/8188fu.ko out/
+
+      - name: Upload 8188fu.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: 8188fu-SM-E146B-5.15.180
+          path: out/8188fu.ko
