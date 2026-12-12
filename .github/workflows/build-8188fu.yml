@@ -10,7 +10,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git \
+          sudo apt-get install -y bc bison build-essential flex git \
             libelf-dev libssl-dev python3 wget dwarves cpio zstd
 
       - name: Download exact AOSP Clang r450784d (14.0.6)
@@ -33,7 +33,7 @@ jobs:
           git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
 
-      - name: Configure Kernel & Match Vermagic
+      - name: Prepare Kernel Headers & Scripts
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
@@ -42,10 +42,8 @@ jobs:
           ./scripts/config --disable LOCALVERSION_AUTO
           ./scripts/config --enable MODULES
           ./scripts/config --enable MODVERSIONS
-          ./scripts/config --module CFG80211
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
-          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) modules_prepare
-          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) vmlinux modules
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
 
       - name: Compile 8188fu.ko Out-of-Tree Module
         run: |
@@ -53,7 +51,7 @@ jobs:
           make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             KVER="5.15.180-android13-3-31192385" \
-            modules -j$(nproc)
+            modules -j2
 
       - name: Verify Vermagic & Prepare Artifact
         run: |
