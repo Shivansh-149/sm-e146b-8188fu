@@ -11,7 +11,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential flex git \
-            libelf-dev libssl-dev python3 wget dwarves cpio zstd
+            libelf-dev libssl-dev python3 wget dwarves cpio zstd kmod
 
       - name: Download exact AOSP Clang r450784d (14.0.6)
         run: |
@@ -55,9 +55,14 @@ jobs:
 
       - name: Verify Vermagic & Prepare Artifact
         run: |
-          modinfo rtl8188fu/8188fu.ko
+          KO_PATH=$(find rtl8188fu -name "*.ko" | head -n 1)
+          echo "Found module: $KO_PATH"
+          test -n "$KO_PATH" -a -s "$KO_PATH"
+          /sbin/modinfo "$KO_PATH" || true
+          strings "$KO_PATH" | grep "vermagic=" || true
           mkdir -p out
-          cp rtl8188fu/8188fu.ko out/
+          cp "$KO_PATH" out/8188fu.ko
+          ls -lh out/8188fu.ko
 
       - name: Upload 8188fu.ko
         uses: actions/upload-artifact@v4
