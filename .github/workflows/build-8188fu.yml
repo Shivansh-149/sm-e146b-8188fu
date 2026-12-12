@@ -16,9 +16,9 @@ jobs:
       - name: Download exact AOSP Clang r450784d (14.0.6)
         run: |
           mkdir -p clang
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 -b main --filter=blob:none --sparse clang_repo && \
-          (cd clang_repo && git sparse-checkout set clang-r450784d && mv clang-r450784d/* ../clang/) || \
-          (wget -q "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r450784d.tar.gz" -O clang.tar.gz && tar -xzf clang.tar.gz -C clang && rm -f clang.tar.gz)
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 -b android13-release --filter=blob:none --sparse clang_repo
+          (cd clang_repo && git sparse-checkout set clang-r450784d && mv clang-r450784d/* ../clang/)
+          rm -rf clang_repo
           ls -la clang/bin/clang
 
       - name: Clone Android13 5.15 GKI Kernel Source
