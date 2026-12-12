@@ -32,6 +32,7 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
+          sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile || true
 
       - name: Prepare Kernel Headers & Scripts
         run: |
@@ -42,6 +43,7 @@ jobs:
           ./scripts/config --disable LOCALVERSION_AUTO
           ./scripts/config --enable MODULES
           ./scripts/config --enable MODVERSIONS
+          ./scripts/config --module CONFIG_RTL8188FU || true
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
 
@@ -50,8 +52,10 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CONFIG_RTL8188FU=m \
             KVER="5.15.180-android13-3-31192385" \
             modules -j2
+          ls -la rtl8188fu/*.ko 2>/dev/null || find rtl8188fu -maxdepth 3
 
       - name: Verify Vermagic & Prepare Artifact
         run: |
