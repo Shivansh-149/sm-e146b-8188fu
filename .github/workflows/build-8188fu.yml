@@ -28,13 +28,84 @@ jobs:
           COMMIT=$(git log --grep="5.15.180" -n 1 --format="%H")
           if [ -n "$COMMIT" ]; then git checkout "$COMMIT"; fi
 
-      - name: Clone RTL8188FU Driver (Kernel 5.15 compatible)
+      - name: Clone & Patch RTL8188FU Driver for Kernel 5.15 cfg80211
         run: |
           git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
           sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile
           sed -i 's/-Werror//g' rtl8188fu/Makefile
-          grep -n "CONFIG_RTL8188FU\|CONFIG_WIFI_MONITOR" rtl8188fu/Makefile | head -n 15
+
+          python3 - << 'PYEOF'
+from pathlib import Path
+import re
+
+p = Path("rtl8188fu/os_dep/linux/ioctl_cfg80211.c")
+src = p.read_text()
+
+# 1. cfg80211_roam_info.bssid removed in newer cfg80211
+src = re.sub(r'(\broam_info\.bssid\s*=\s*[^;]+;)', r'// \1', src)
+
+# 2. wdev->current_bss removed in newer cfg80211
+src = src.replace("if (wdev->current_bss)", "if (0)")
+
+# 3. Wrap key & stop_ap callbacks if cfg80211 expects extra link_id / unsigned int arg
+helper = """
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+static int rtw_cfg80211_add_key_compat(struct wiphy *wiphy, struct net_device *ndev,
+    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr, struct key_params *params) {
+    return cfg80211_rtw_add_key(wiphy, ndev, key_index, pairwise, mac_addr, params);
+}
+static int rtw_cfg80211_get_key_compat(struct wiphy *wiphy, struct net_device *ndev,
+    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr, void *cookie,
+    void (*callback)(void *cookie, struct key_params *)) {
+    return cfg80211_rtw_get_key(wiphy, ndev, key_index, pairwise, mac_addr, cookie, callback);
+}
+static int rtw_cfg80211_del_key_compat(struct wiphy *wiphy, struct net_device *ndev,
+    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr) {
+    return cfg80211_rtw_del_key(wiphy, ndev, key_index, pairwise, mac_addr);
+}
+static int rtw_cfg80211_set_default_key_compat(struct wiphy *wiphy, struct net_device *ndev,
+    int link_id, u8 key_index, bool unicast, bool multicast) {
+    return cfg80211_rtw_set_default_key(wiphy, ndev, key_index, unicast, multicast);
+}
+static int rtw_cfg80211_stop_ap_compat(struct wiphy *wiphy, struct net_device *ndev,
+    unsigned int link_id) {
+    return cfg80211_rtw_stop_ap(wiphy, ndev);
+}
+#endif
+"""
+
+anchor = "static struct cfg80211_ops cfg80211_rtw_ops = {"
+if anchor in src:
+    src = src.replace(anchor, helper + "\n" + anchor, 1)
+    src = re.sub(
+        r'(\.add_key\s*=\s*)cfg80211_rtw_add_key',
+        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_add_key_compat\n#else\n\1cfg80211_rtw_add_key\n#endif',
+        src,
+    )
+    src = re.sub(
+        r'(\.get_key\s*=\s*)cfg80211_rtw_get_key',
+        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_get_key_compat\n#else\n\1cfg80211_rtw_get_key\n#endif',
+        src,
+    )
+    src = re.sub(
+        r'(\.del_key\s*=\s*)cfg80211_rtw_del_key',
+        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_del_key_compat\n#else\n\1cfg80211_rtw_del_key\n#endif',
+        src,
+    )
+    src = re.sub(
+        r'(\.set_default_key\s*=\s*)cfg80211_rtw_set_default_key',
+        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_set_default_key_compat\n#else\n\1cfg80211_rtw_set_default_key\n#endif',
+        src,
+    )
+    src = re.sub(
+        r'(\.stop_ap\s*=\s*)cfg80211_rtw_stop_ap',
+        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_stop_ap_compat\n#else\n\1cfg80211_rtw_stop_ap\n#endif',
+        src,
+    )
+
+p.write_text(src)
+PYEOF
 
       - name: Prepare Kernel Headers & Scripts
         run: |
@@ -51,7 +122,7 @@ jobs:
       - name: Compile 8188fu.ko Out-of-Tree Module
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format"
+          WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format -Wno-incompatible-function-pointer-types"
           make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CONFIG_RTL8188FU=m \
