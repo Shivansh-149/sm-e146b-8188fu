@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - name: Install tools
         run: |
@@ -112,6 +114,22 @@ jobs:
           test -s "$KO"
           mkdir -p out
           cp "$KO" out/8188fu.ko
+
+      - name: Commit driver to repo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          "$GITHUB_WORKSPACE/clang/bin/llvm-strip" --strip-debug out/8188fu.ko
+          ls -l out/8188fu.ko
+          git clone --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" /tmp/repo
+          mkdir -p /tmp/repo/prebuilt
+          cp out/8188fu.ko /tmp/repo/prebuilt/8188fu.ko
+          cd /tmp/repo
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add prebuilt/8188fu.ko
+          git commit -m "Add built 8188fu.ko" || echo "nothing to commit"
+          git push
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
