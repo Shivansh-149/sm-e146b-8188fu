@@ -60,6 +60,13 @@ jobs:
         run: |
           grep -rnE "is_(zero|multicast|broadcast)_mac_addr *\(" rtl8188fu --include=*.h --include=*.c | head -40
 
+      - name: Force kernel version to 5.15.180
+        run: |
+          cd kernel
+          sed -i -E 's/^SUBLEVEL *=.*/SUBLEVEL = 180/' Makefile
+          : > .scmversion
+          head -5 Makefile
+
       - name: Prepare kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
