@@ -1,7 +1,6 @@
 name: Build 8188fu.ko for SM-E146B (5.15.180)
 
-on:
-  workflow_dispatch:
+on: [workflow_dispatch, push]
 
 jobs:
   build-module:
@@ -42,13 +41,9 @@ import re
 p = Path("rtl8188fu/os_dep/linux/ioctl_cfg80211.c")
 src = p.read_text()
 
-# 1. cfg80211_roam_info.bssid removed in newer cfg80211
 src = re.sub(r'(\broam_info\.bssid\s*=\s*[^;]+;)', r'// \1', src)
-
-# 2. wdev->current_bss removed in newer cfg80211
 src = src.replace("if (wdev->current_bss)", "if (0)")
 
-# 3. Wrap key & stop_ap callbacks if cfg80211 expects extra link_id / unsigned int arg
 helper = """
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
 static int rtw_cfg80211_add_key_compat(struct wiphy *wiphy, struct net_device *ndev,
