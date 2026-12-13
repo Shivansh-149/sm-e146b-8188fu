@@ -12,84 +12,52 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential flex git libelf-dev libssl-dev python3 wget dwarves cpio zstd kmod
+          sudo apt-get install -y bc bison build-essential \
+            flex git libelf-dev libssl-dev python3 wget \
+            dwarves cpio zstd kmod
 
       - name: Download exact AOSP Clang r450784d (14.0.6)
         run: |
           mkdir -p clang
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 -b android13-release --filter=blob:none --sparse clang_repo
+          git clone --depth=1 \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+            -b android13-release --filter=blob:none --sparse clang_repo
           (cd clang_repo && git sparse-checkout set clang-r450784d && mv clang-r450784d/* ../clang/)
           rm -rf clang_repo
           ls -la clang/bin/clang
 
       - name: Clone Android13 5.15 GKI Kernel Source
         run: |
-          git clone --depth=1 -b android13-5.15-lts https://android.googlesource.com/kernel/common kernel
+          git clone --depth=1 -b android13-5.15-lts \
+            https://android.googlesource.com/kernel/common kernel
           cd kernel
           COMMIT=$(git log --grep="5.15.180" -n 1 --format="%H")
           if [ -n "$COMMIT" ]; then git checkout "$COMMIT"; fi
 
-      - name: Clone & Patch RTL8188FU Driver for Kernel 5.15 cfg80211
+      - name: Clone and patch RTL8188FU driver
         run: |
-          git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
+          git clone --depth=1 \
+            https://github.com/kelebek333/rtl8188fu.git rtl8188fu
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
           sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile
           sed -i 's/-Werror//g' rtl8188fu/Makefile
-          python3 - << 'PATCHEOF'
+          python3 -c '
 from pathlib import Path
 import re
 
 p = Path("rtl8188fu/os_dep/linux/ioctl_cfg80211.c")
-src = p.read_text()
-src = re.sub(r"(\broam_info\.bssid\s*=\s*[^;]+;)", r"// \1", src)
-src = src.replace("if (wdev->current_bss)", "if (0)")
+s = p.read_text()
+s = re.sub(r"(\broam_info\.bssid\s*=\s*[^;]+;)", r"// \1", s)
+s = s.replace("if (wdev->current_bss)", "if (0)")
+s = s.replace(".add_key = cfg80211_rtw_add_key", "// .add_key")
+s = s.replace(".get_key = cfg80211_rtw_get_key", "// .get_key")
+s = s.replace(".del_key = cfg80211_rtw_del_key", "// .del_key")
+s = s.replace(".set_default_key = cfg80211_rtw_set_default_key", "// .set_default_key")
+s = s.replace(".stop_ap = cfg80211_rtw_stop_ap", "// .stop_ap")
+p.write_text(s)
+'
 
-helper = """
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-static int rtw_cfg80211_add_key_compat(struct wiphy *wiphy, struct net_device *ndev,
-    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr, struct key_params *params) {
-    return cfg80211_rtw_add_key(wiphy, ndev, key_index, pairwise, mac_addr, params);
-}
-static int rtw_cfg80211_get_key_compat(struct wiphy *wiphy, struct net_device *ndev,
-    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr, void *cookie,
-    void (*callback)(void *cookie, struct key_params *)) {
-    return cfg80211_rtw_get_key(wiphy, ndev, key_index, pairwise, mac_addr, cookie, callback);
-}
-static int rtw_cfg80211_del_key_compat(struct wiphy *wiphy, struct net_device *ndev,
-    int link_id, u8 key_index, bool pairwise, const u8 *mac_addr) {
-    return cfg80211_rtw_del_key(wiphy, ndev, key_index, pairwise, mac_addr);
-}
-static int rtw_cfg80211_set_default_key_compat(struct wiphy *wiphy, struct net_device *ndev,
-    int link_id, u8 key_index, bool unicast, bool multicast) {
-    return cfg80211_rtw_set_default_key(wiphy, ndev, key_index, unicast, multicast);
-}
-static int rtw_cfg80211_stop_ap_compat(struct wiphy *wiphy, struct net_device *ndev,
-    unsigned int link_id) {
-    return cfg80211_rtw_stop_ap(wiphy, ndev);
-}
-#endif
-"""
-
-anchor = "static struct cfg80211_ops cfg80211_rtw_ops = {"
-if anchor in src:
-    src = src.replace(anchor, helper + "\n" + anchor, 1)
-    for fn, compat in [
-        ("cfg80211_rtw_add_key", "rtw_cfg80211_add_key_compat"),
-        ("cfg80211_rtw_get_key", "rtw_cfg80211_get_key_compat"),
-        ("cfg80211_rtw_del_key", "rtw_cfg80211_del_key_compat"),
-        ("cfg80211_rtw_set_default_key", "rtw_cfg80211_set_default_key_compat"),
-        ("cfg80211_rtw_stop_ap", "rtw_cfg80211_stop_ap_compat"),
-    ]:
-        src = re.sub(
-            rf"(\.\w+\s*=\s*){fn}\b",
-            rf"#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1{compat}\n#else\n\1{fn}\n#endif",
-            src,
-        )
-
-p.write_text(src)
-PATCHEOF
-
-      - name: Prepare Kernel Headers & Scripts
+      - name: Prepare Kernel Headers and Scripts
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
@@ -104,11 +72,14 @@ PATCHEOF
       - name: Compile 8188fu.ko Out-of-Tree Module
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format -Wno-incompatible-function-pointer-types"
-          make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" ARCH=arm64 LLVM=1 LLVM_IAS=1 CONFIG_RTL8188FU=m KCFLAGS="$WARN_FLAGS" KVER="5.15.180-android13-3-31192385" modules -j2
+          WFLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format -Wno-incompatible-function-pointer-types"
+          make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 CONFIG_RTL8188FU=m \
+            KCFLAGS="$WFLAGS" \
+            KVER="5.15.180-android13-3-31192385" modules -j2
           find rtl8188fu -name "*.ko"
 
-      - name: Verify Vermagic & Prepare Artifact
+      - name: Verify Vermagic and Prepare Artifact
         run: |
           KO_PATH=$(find rtl8188fu -name "*.ko" | head -n 1)
           echo "Found module: $KO_PATH"
