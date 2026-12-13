@@ -1,6 +1,10 @@
 name: Build 8188fu.ko for SM-E146B (5.15.180)
 
-on: [workflow_dispatch, push]
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 jobs:
   build-module:
@@ -9,8 +13,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential flex git \
-            libelf-dev libssl-dev python3 wget dwarves cpio zstd kmod
+          sudo apt-get install -y bc bison build-essential flex git libelf-dev libssl-dev python3 wget dwarves cpio zstd kmod
 
       - name: Download exact AOSP Clang r450784d (14.0.6)
         run: |
@@ -33,15 +36,13 @@ jobs:
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
           sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile
           sed -i 's/-Werror//g' rtl8188fu/Makefile
-
-          python3 - << 'PYEOF'
+          python3 -c '
 from pathlib import Path
 import re
 
 p = Path("rtl8188fu/os_dep/linux/ioctl_cfg80211.c")
 src = p.read_text()
-
-src = re.sub(r'(\broam_info\.bssid\s*=\s*[^;]+;)', r'// \1', src)
+src = re.sub(r"(\broam_info\.bssid\s*=\s*[^;]+;)", r"// \1", src)
 src = src.replace("if (wdev->current_bss)", "if (0)")
 
 helper = """
@@ -73,34 +74,21 @@ static int rtw_cfg80211_stop_ap_compat(struct wiphy *wiphy, struct net_device *n
 anchor = "static struct cfg80211_ops cfg80211_rtw_ops = {"
 if anchor in src:
     src = src.replace(anchor, helper + "\n" + anchor, 1)
-    src = re.sub(
-        r'(\.add_key\s*=\s*)cfg80211_rtw_add_key',
-        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_add_key_compat\n#else\n\1cfg80211_rtw_add_key\n#endif',
-        src,
-    )
-    src = re.sub(
-        r'(\.get_key\s*=\s*)cfg80211_rtw_get_key',
-        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_get_key_compat\n#else\n\1cfg80211_rtw_get_key\n#endif',
-        src,
-    )
-    src = re.sub(
-        r'(\.del_key\s*=\s*)cfg80211_rtw_del_key',
-        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_del_key_compat\n#else\n\1cfg80211_rtw_del_key\n#endif',
-        src,
-    )
-    src = re.sub(
-        r'(\.set_default_key\s*=\s*)cfg80211_rtw_set_default_key',
-        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_set_default_key_compat\n#else\n\1cfg80211_rtw_set_default_key\n#endif',
-        src,
-    )
-    src = re.sub(
-        r'(\.stop_ap\s*=\s*)cfg80211_rtw_stop_ap',
-        r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1rtw_cfg80211_stop_ap_compat\n#else\n\1cfg80211_rtw_stop_ap\n#endif',
-        src,
-    )
+    for fn, compat in [
+        ("cfg80211_rtw_add_key", "rtw_cfg80211_add_key_compat"),
+        ("cfg80211_rtw_get_key", "rtw_cfg80211_get_key_compat"),
+        ("cfg80211_rtw_del_key", "rtw_cfg80211_del_key_compat"),
+        ("cfg80211_rtw_set_default_key", "rtw_cfg80211_set_default_key_compat"),
+        ("cfg80211_rtw_stop_ap", "rtw_cfg80211_stop_ap_compat"),
+    ]:
+        src = re.sub(
+            rf"(\.\w+\s*=\s*){fn}\b",
+            rf"#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)\n\1{compat}\n#else\n\1{fn}\n#endif",
+            src,
+        )
 
 p.write_text(src)
-PYEOF
+'
 
       - name: Prepare Kernel Headers & Scripts
         run: |
@@ -118,12 +106,7 @@ PYEOF
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format -Wno-incompatible-function-pointer-types"
-          make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
-            ARCH=arm64 LLVM=1 LLVM_IAS=1 \
-            CONFIG_RTL8188FU=m \
-            KCFLAGS="$WARN_FLAGS" \
-            KVER="5.15.180-android13-3-31192385" \
-            modules -j2
+          make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" ARCH=arm64 LLVM=1 LLVM_IAS=1 CONFIG_RTL8188FU=m KCFLAGS="$WARN_FLAGS" KVER="5.15.180-android13-3-31192385" modules -j2
           find rtl8188fu -name "*.ko"
 
       - name: Verify Vermagic & Prepare Artifact
