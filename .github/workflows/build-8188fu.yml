@@ -2,8 +2,7 @@ name: Build 8188fu.ko for SM-E146B (5.15.180)
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -36,7 +35,7 @@ jobs:
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
           sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile
           sed -i 's/-Werror//g' rtl8188fu/Makefile
-          python3 -c '
+          python3 - << 'PATCHEOF'
 from pathlib import Path
 import re
 
@@ -88,7 +87,7 @@ if anchor in src:
         )
 
 p.write_text(src)
-'
+PATCHEOF
 
       - name: Prepare Kernel Headers & Scripts
         run: |
