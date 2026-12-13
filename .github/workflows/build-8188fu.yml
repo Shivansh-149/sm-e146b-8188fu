@@ -51,6 +51,15 @@ jobs:
           sed -i 's/\.set_default_key =/\/\/ .set_default_key =/' "$F"
           sed -i 's/\.stop_ap =/\/\/ .stop_ap =/' "$F"
 
+      - name: Patch MAC helpers (all files)
+        run: |
+          grep -rlE "is_(zero|multicast|broadcast)_mac_addr" rtl8188fu --include=*.h --include=*.c \
+            | xargs sed -i -E '/static/! s/^(u8|int|bool|BOOLEAN)[[:space:]]+(is_(zero|multicast|broadcast)_mac_addr)[[:space:]]*\(/static inline \1 \2(/'
+
+      - name: Show MAC helper definitions
+        run: |
+          grep -rnE "is_(zero|multicast|broadcast)_mac_addr *\(" rtl8188fu --include=*.h --include=*.c | head -40
+
       - name: Prepare kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
