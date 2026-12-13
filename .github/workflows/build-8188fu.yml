@@ -32,25 +32,20 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/kelebek333/rtl8188fu.git rtl8188fu
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/g' rtl8188fu/Makefile
+          sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/g' rtl8188fu/Makefile
           sed -i 's/-Werror//g' rtl8188fu/Makefile
+          grep -n "CONFIG_RTL8188FU\|CONFIG_WIFI_MONITOR" rtl8188fu/Makefile | head -n 15
 
       - name: Prepare Kernel Headers & Scripts
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
-          sed -i '/CONFIG_LOCALVERSION_AUTO/d' .config
-          echo "# CONFIG_LOCALVERSION_AUTO is not set" >> .config
-          sed -i '/CONFIG_LOCALVERSION=/d' .config
-          echo 'CONFIG_LOCALVERSION="-android13-3-31192385"' >> .config
-          sed -i '/CONFIG_MODULES/d' .config
-          echo "CONFIG_MODULES=y" >> .config
-          sed -i '/CONFIG_MODVERSIONS/d' .config
-          echo "CONFIG_MODVERSIONS=y" >> .config
-          sed -i '/CONFIG_RTL8188FU/d' .config
-          echo "CONFIG_RTL8188FU=m" >> .config
+          ./scripts/config --set-str LOCALVERSION "-android13-3-31192385"
+          ./scripts/config --disable LOCALVERSION_AUTO
+          ./scripts/config --enable MODULES
+          ./scripts/config --enable MODVERSIONS
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
-          grep -E "CONFIG_LOCALVERSION|CONFIG_MODULES|CONFIG_MODVERSIONS|CONFIG_RTL8188FU" .config
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
 
       - name: Compile 8188fu.ko Out-of-Tree Module
@@ -59,14 +54,15 @@ jobs:
           WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format"
           make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CONFIG_RTL8188FU=m \
             KCFLAGS="$WARN_FLAGS" \
             KVER="5.15.180-android13-3-31192385" \
             modules -j2
-          find . -maxdepth 4 -name "*.ko"
+          find rtl8188fu -name "*.ko"
 
       - name: Verify Vermagic & Prepare Artifact
         run: |
-          KO_PATH=$(find . -maxdepth 4 -name "*.ko" | head -n 1)
+          KO_PATH=$(find rtl8188fu -name "*.ko" | head -n 1)
           echo "Found module: $KO_PATH"
           test -n "$KO_PATH" -a -s "$KO_PATH"
           /sbin/modinfo "$KO_PATH" || true
