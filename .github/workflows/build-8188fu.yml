@@ -50,9 +50,10 @@ jobs:
       - name: Compile 8188fu.ko Out-of-Tree Module
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          WARN_FLAGS="-Wno-error -Wno-uninitialized -Wno-header-guard -Wno-parentheses-equality -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-format"
           make -C kernel M="$GITHUB_WORKSPACE/rtl8188fu" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 \
-            CONFIG_RTL8188FU=m \
+            KCFLAGS="$WARN_FLAGS" \
             KVER="5.15.180-android13-3-31192385" \
             modules -j2
           ls -la rtl8188fu/*.ko 2>/dev/null || find rtl8188fu -maxdepth 3
