@@ -41,6 +41,7 @@ jobs:
           sed -i 's/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/' "$M"
           sed -i 's/CONFIG_RTL8188FU = n/CONFIG_RTL8188FU = m/' "$M"
           sed -i 's/-Werror//g' "$M"
+          sed -i 's/^u8 is_zero_mac_addr/static inline u8 is_zero_mac_addr/g; s/^u8 is_multicast_mac_addr/static inline u8 is_multicast_mac_addr/g; s/^u8 is_broadcast_mac_addr/static inline u8 is_broadcast_mac_addr/g' rtl8188fu/include/*.h rtl8188fu/core/*.c
           F=rtl8188fu/os_dep/linux/ioctl_cfg80211.c
           sed -i 's/roam_info.bssid/\/\/ roam_info.bssid/' "$F"
           sed -i 's/if (wdev->current_bss)/if (0)/' "$F"
