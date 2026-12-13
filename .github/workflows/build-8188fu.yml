@@ -87,6 +87,11 @@ jobs:
           PY
           grep -rnE "(is_zero|is_multicast|is_broadcast)_mac_addr *\(" rtl8188fu --include=*.h --include=*.c | grep -E "^\S+:[0-9]+:(u8|int|bool|inline|static)" || true
 
+      - name: Fix extern __inline MAC helpers
+        run: |
+          sed -i -E 's/extern[[:space:]]+__inline[[:space:]]+(int|u8)[[:space:]]+(is_(zero|multicast|broadcast)_mac_addr)/static inline \1 \2/' rtl8188fu/include/ieee80211.h
+          grep -nE "is_(zero|multicast|broadcast)_mac_addr" rtl8188fu/include/ieee80211.h | grep -E "inline" || true
+
       - name: Build 8188fu.ko
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
