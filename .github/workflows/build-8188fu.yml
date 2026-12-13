@@ -72,6 +72,21 @@ jobs:
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
 
+      - name: Make MAC helpers static inline
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          pat = re.compile(r'(?m)^[ \t]*(?:(?:static|inline|extern)\s+)*(u8|u16|u32|int|bool|BOOLEAN)\s+(is_(?:zero|multicast|broadcast)_mac_addr)\s*\(([^)]*)\)\s*\{')
+          for f in pathlib.Path('rtl8188fu').rglob('*'):
+              if f.suffix in ('.c', '.h'):
+                  t = f.read_text(errors='ignore')
+                  n = pat.sub(lambda m: 'static inline %s %s(%s) {' % (m.group(1), m.group(2), m.group(3)), t)
+                  if n != t:
+                      f.write_text(n)
+                      print('patched', f)
+          PY
+          grep -rnE "(is_zero|is_multicast|is_broadcast)_mac_addr *\(" rtl8188fu --include=*.h --include=*.c | grep -E "^\S+:[0-9]+:(u8|int|bool|inline|static)" || true
+
       - name: Build 8188fu.ko
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
