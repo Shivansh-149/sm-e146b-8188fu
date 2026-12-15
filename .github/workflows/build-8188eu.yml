@@ -36,6 +36,8 @@ jobs:
           sed -i 's/KERNEL_VERSION(6, 9, 0)/KERNEL_VERSION(99, 0, 0)/g' "$F"
           sed -i 's/KERNEL_VERSION(6, 3, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"   # ch_switch_notify 4 args
           sed -i 's/KERNEL_VERSION(5, 19, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"  # wdev->connected / stop_ap
+          # clang/lld: extern __inline helpers cause duplicate symbols
+          sed -i -E 's/extern[[:space:]]+__inline[[:space:]]+(int|u8)[[:space:]]+(is_(zero|multicast|broadcast)_mac_addr)/static inline \1 \2/' rtl8188eus/include/ieee80211.h
       - name: Force kernel version to 5.15.180
         run: |
           cd kernel
