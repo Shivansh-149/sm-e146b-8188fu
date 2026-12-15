@@ -49,7 +49,10 @@ jobs:
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           WF="-Wno-error -Wno-unused-variable -Wno-unused-function -Wno-implicit-function-declaration -Wno-strict-prototypes"
-          make -C kernel M="$GITHUB_WORKSPACE/rtl8188eus" ARCH=arm64 LLVM=1 LLVM_IAS=1 KCFLAGS="$WF" KVER="5.15.180-android13-3-31192385" modules -j2
+          make -C kernel M="$GITHUB_WORKSPACE/rtl8188eus" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CONFIG_RTL8188EU=m CONFIG_RTL8188E=y CONFIG_WIFI_MONITOR=y \
+            KCFLAGS="$WF" KVER="5.15.180-android13-3-31192385" modules -j2
           KO=$(find rtl8188eus -name "8188eu.ko" -o -name "*.ko" | head -n 1)
           test -s "$KO"
           mkdir -p out
@@ -67,6 +70,7 @@ jobs:
           git config user.email "actions@github.com"
           git add prebuilt/8188eu.ko
           git commit -m "Add built 8188eu.ko" || echo "nothing to commit"
+          git pull --rebase origin main
           git push
       - name: Upload artifact
         uses: actions/upload-artifact@v4
