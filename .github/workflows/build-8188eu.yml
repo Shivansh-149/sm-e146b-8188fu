@@ -1,0 +1,75 @@
+name: Build 8188eu.ko
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex git libelf-dev libssl-dev python3 wget dwarves cpio zstd kmod
+      - name: Get Clang r450784d
+        run: |
+          mkdir -p clang
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 -b android13-release --filter=blob:none --sparse c_repo
+          (cd c_repo && git sparse-checkout set clang-r450784d)
+          mv c_repo/clang-r450784d/* clang/
+          rm -rf c_repo
+      - name: Get 5.15 Kernel
+        run: |
+          git clone --depth=1 -b android13-5.15-lts https://android.googlesource.com/kernel/common kernel
+      - name: Configure rtl8188eus
+        run: |
+          git clone --depth=1 https://github.com/aircrack-ng/rtl8188eus.git rtl8188eus
+          sed -i "s/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/" rtl8188eus/Makefile
+          sed -i "s/-Werror//g" rtl8188eus/Makefile
+      - name: Force kernel version to 5.15.180
+        run: |
+          cd kernel
+          sed -i -E "s/^SUBLEVEL *=.*/SUBLEVEL = 180/" Makefile
+          : > .scmversion
+      - name: Prepare kernel
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd kernel
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
+          ./scripts/config --set-str LOCALVERSION "-android13-3-31192385"
+          ./scripts/config --disable LOCALVERSION_AUTO
+          ./scripts/config --enable MODULES
+          ./scripts/config --enable MODVERSIONS
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
+      - name: Build 8188eu.ko
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          WF="-Wno-error -Wno-unused-variable -Wno-unused-function -Wno-implicit-function-declaration -Wno-strict-prototypes"
+          make -C kernel M="$GITHUB_WORKSPACE/rtl8188eus" ARCH=arm64 LLVM=1 LLVM_IAS=1 KCFLAGS="$WF" KVER="5.15.180-android13-3-31192385" modules -j2
+          KO=$(find rtl8188eus -name "8188eu.ko" -o -name "*.ko" | head -n 1)
+          test -s "$KO"
+          mkdir -p out
+          cp "$KO" out/8188eu.ko
+      - name: Commit driver to repo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          "$GITHUB_WORKSPACE/clang/bin/llvm-strip" --strip-debug out/8188eu.ko
+          git clone --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" /tmp/repo
+          mkdir -p /tmp/repo/prebuilt
+          cp out/8188eu.ko /tmp/repo/prebuilt/8188eu.ko
+          cd /tmp/repo
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add prebuilt/8188eu.ko
+          git commit -m "Add built 8188eu.ko" || echo "nothing to commit"
+          git push
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 8188eu-SM-E146B-5.15.180
+          path: out/8188eu.ko
