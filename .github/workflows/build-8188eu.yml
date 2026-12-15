@@ -38,6 +38,11 @@ jobs:
           sed -i 's/KERNEL_VERSION(5, 19, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"  # wdev->connected / stop_ap
           # clang/lld: extern __inline helpers cause duplicate symbols
           sed -i -E 's/extern[[:space:]]+__inline[[:space:]]+(int|u8)[[:space:]]+(is_(zero|multicast|broadcast)_mac_addr)/static inline \1 \2/' rtl8188eus/include/ieee80211.h
+          # Android GKI does not export filp_open/kernel_read: use embedded FW + defaults
+          sed -i 's/fp = filp_open(path, flag, mode);/fp = ERR_PTR(-ENOENT);/' rtl8188eus/os_dep/osdep_service.c
+          sed -i 's/fp = filp_open(path, O_RDONLY, 0);/fp = ERR_PTR(-ENOENT);/' rtl8188eus/os_dep/osdep_service.c
+          sed -i 's/rlen = kernel_read(fp, buf + sum, len - sum, \&fp->f_pos);/rlen = -EIO;/' rtl8188eus/os_dep/osdep_service.c
+          sed -i 's|fp = filp_open("/data/misc/wifi/wpa_supplicant.conf", O_RDONLY, *0644);|fp = ERR_PTR(-ENOENT);|' rtl8188eus/core/rtw_wlan_util.c
       - name: Force kernel version to 5.15.180
         run: |
           cd kernel
