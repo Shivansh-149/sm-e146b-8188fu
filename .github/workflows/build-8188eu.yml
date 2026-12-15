@@ -29,6 +29,13 @@ jobs:
           git clone --depth=1 https://github.com/aircrack-ng/rtl8188eus.git rtl8188eus
           sed -i "s/CONFIG_WIFI_MONITOR = n/CONFIG_WIFI_MONITOR = y/" rtl8188eus/Makefile
           sed -i "s/-Werror//g" rtl8188eus/Makefile
+          # Android13 5.15 backported newer cfg80211 APIs: force the matching branches
+          F=rtl8188eus/os_dep/linux/ioctl_cfg80211.c
+          sed -i 's/KERNEL_VERSION(6, 1, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"   # key ops link_id
+          sed -i 's/KERNEL_VERSION(6, 0, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"   # roam_info.links[]
+          sed -i 's/KERNEL_VERSION(6, 9, 0)/KERNEL_VERSION(99, 0, 0)/g' "$F"
+          sed -i 's/KERNEL_VERSION(6, 3, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"   # ch_switch_notify 4 args
+          sed -i 's/KERNEL_VERSION(5, 19, 0)/KERNEL_VERSION(5, 15, 0)/g' "$F"  # wdev->connected / stop_ap
       - name: Force kernel version to 5.15.180
         run: |
           cd kernel
