@@ -1,12 +1,12 @@
 #!/system/bin/sh
 # Auto-detect RTL8188EU USB WiFi adapter (0bda:0179), load 8188eu.ko,
-# put wlan1 into monitor mode, and play the alert sound on plug-in.
+# put its interface into monitor mode, and play the alert sound on plug-in.
 PATH=/debug_ramdisk:/sbin:/system/bin:/system/xbin:$PATH
 MOD="/data/adb/modules/ae200m-8188fu/8188eu.ko"
 ALERT_CMD="/data/data/com.termux/files/usr/bin/play-rtl-alert"
 LOG="/data/local/tmp/rtl8188eu-auto.log"
 DONE_FLAG="/dev/.rtl8188eu_ready"
-IFACE="wlan1"
+IFACE=""
 IW=""
 
 log() { echo "$(date) $*" >> "$LOG"; }
@@ -17,6 +17,19 @@ find_iw() {
       echo "$c"
       return 0
     fi
+  done
+  return 1
+}
+
+find_iface() {
+  for d in /sys/class/net/*; do
+    [ -e "$d/device/driver" ] || continue
+    case "$(readlink "$d/device/driver" 2>/dev/null)" in
+      *8188eu*)
+        echo "${d##*/}"
+        return 0
+        ;;
+    esac
   done
   return 1
 }
@@ -79,7 +92,8 @@ while true; do
       fi
     fi
 
-    if [ -d "/sys/class/net/$IFACE" ]; then
+    IFACE=$(find_iface) || IFACE=""
+    if [ -n "$IFACE" ]; then
       if configure_monitor; then
         if [ ! -f "$DONE_FLAG" ]; then
           : > "$DONE_FLAG"

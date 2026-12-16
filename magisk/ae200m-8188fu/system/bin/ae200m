@@ -1,9 +1,19 @@
 #!/system/bin/sh
 # usage: su -c ae200m load|monitor|managed|log
 MOD_DIR=/data/adb/modules/ae200m-8188fu
-IF=wlan1
 IW=/data/data/com.termux/files/usr/bin/iw
 [ -x "$IW" ] || IW=/system/bin/iw
+IF=""
+for d in /sys/class/net/*; do
+  [ -e "$d/device/driver" ] || continue
+  case "$(readlink "$d/device/driver" 2>/dev/null)" in
+    *8188eu*)
+      IF=${d##*/}
+      break
+      ;;
+  esac
+done
+[ -n "$IF" ] || IF=wlan1
 
 case "$1" in
   load) insmod "$MOD_DIR/8188eu.ko" ;;
