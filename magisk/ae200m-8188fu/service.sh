@@ -12,7 +12,7 @@ IW=""
 log() { echo "$(date) $*" >> "$LOG"; }
 
 find_iw() {
-  for c in /data/data/com.termux/files/usr/bin/iw /data/local/nhsystem/kali-arm64/usr/sbin/iw /system/bin/iw; do
+  for c in /data/data/com.termux/files/usr/bin/iw /system/bin/iw; do
     if [ -x "$c" ]; then
       echo "$c"
       return 0

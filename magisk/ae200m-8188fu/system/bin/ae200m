@@ -3,7 +3,6 @@
 MOD_DIR=/data/adb/modules/ae200m-8188fu
 IF=wlan1
 IW=/data/data/com.termux/files/usr/bin/iw
-[ -x "$IW" ] || IW=/data/local/nhsystem/kali-arm64/usr/sbin/iw
 [ -x "$IW" ] || IW=/system/bin/iw
 
 case "$1" in
