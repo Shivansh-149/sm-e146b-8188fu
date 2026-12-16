@@ -1,0 +1,32 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Play the plug-in alert sound reliably in the background (no foreground UI).
+MP3="/storage/emulated/0/Download/o.mp3"
+PREFIX="/data/data/com.termux/files/usr"
+export PREFIX
+export HOME="/data/data/com.termux/files/home"
+export TMPDIR="$PREFIX/tmp"
+export XDG_RUNTIME_DIR="$TMPDIR"
+export PATH="$PREFIX/bin:$PATH"
+
+[ -f "$MP3" ] || exit 0
+
+if ! pactl info >/dev/null 2>&1; then
+  pulseaudio --start --exit-idle-time=5 >/dev/null 2>&1
+  i=0
+  while [ "$i" -lt 10 ]; do
+    pactl info >/dev/null 2>&1 && break
+    i=$((i + 1))
+    sleep 0.2
+  done
+fi
+
+if ! pactl info >/dev/null 2>&1; then
+  echo "alert: pulseaudio failed to start" >&2
+  exit 1
+fi
+
+paplay "$MP3" >/dev/null 2>&1 || {
+  echo "alert: paplay failed for $MP3" >&2
+  exit 1
+}
+exit 0
