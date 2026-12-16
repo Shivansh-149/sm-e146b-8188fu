@@ -1,0 +1,6 @@
+id=ae200m-8188fu
+name=Ant Esports AE200M (RTL8188EU/8188FU) Wi-Fi Driver
+version=v2.1
+versionCode=4
+author=Shivansh
+description=Auto-loads 8188eu.ko for 0bda:0179 adapters, sets wlan1 monitor mode (including after boot unlock and replug), and plays alert on plug-in.

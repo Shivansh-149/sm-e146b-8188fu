@@ -1,0 +1,15 @@
+#!/system/bin/sh
+# usage: su -c ae200m load|monitor|managed|log
+MOD_DIR=/data/adb/modules/ae200m-8188fu
+IF=wlan1
+IW=/data/data/com.termux/files/usr/bin/iw
+[ -x "$IW" ] || IW=/data/local/nhsystem/kali-arm64/usr/sbin/iw
+[ -x "$IW" ] || IW=/system/bin/iw
+
+case "$1" in
+  load) insmod "$MOD_DIR/8188eu.ko" ;;
+  monitor) ip link set "$IF" down; "$IW" dev "$IF" set type monitor; ip link set "$IF" up; "$IW" dev "$IF" info ;;
+  managed) ip link set "$IF" down; "$IW" dev "$IF" set type managed; ip link set "$IF" up ;;
+  log) cat /data/local/tmp/rtl8188eu-auto.log ;;
+  *) echo "usage: ae200m load|monitor|managed|log (iface: $IF)" ;;
+esac
