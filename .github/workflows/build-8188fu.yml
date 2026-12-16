@@ -101,6 +101,23 @@ jobs:
           sed -i -E 's/extern[[:space:]]+__inline[[:space:]]+(int|u8)[[:space:]]+(is_(zero|multicast|broadcast)_mac_addr)/static inline \1 \2/' rtl8188fu/include/ieee80211.h
           grep -nE "is_(zero|multicast|broadcast)_mac_addr" rtl8188fu/include/ieee80211.h | grep -E "inline" || true
 
+      - name: Fix arm64 sta_info alignment
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path('rtl8188fu/core/rtw_sta_mgt.c')
+          s = p.read_text()
+          s, n1 = re.subn(r'rtw_zvmalloc\s*\(\s*sizeof\(struct sta_info\)\s*\*\s*NUM_STA\s*\+\s*4\s*\)',
+                           'rtw_zvmalloc(sizeof(struct sta_info) * NUM_STA + 8)', s)
+          s, n2 = re.subn(r'pstapriv->pstainfo_buf\s*=\s*pstapriv->pallocated_stainfo_buf\s*\+\s*4\s*-\s*\n?\s*\(\(SIZE_PTR\)\(pstapriv->pallocated_stainfo_buf\s*\)\s*&\s*3\);',
+                           'pstapriv->pstainfo_buf = (u8 *)(((SIZE_PTR)pstapriv->pallocated_stainfo_buf + 7) & ~(SIZE_PTR)7);',
+                           s)
+          s, n3 = re.subn(r'rtw_vmfree\s*\(\s*pstapriv->pallocated_stainfo_buf\s*,\s*sizeof\(struct sta_info\)\s*\*\s*NUM_STA\s*\+\s*4\s*\)',
+                           'rtw_vmfree(pstapriv->pallocated_stainfo_buf, sizeof(struct sta_info) * NUM_STA + 8)', s)
+          assert (n1, n2, n3) == (1, 1, 1), (n1, n2, n3)
+          p.write_text(s)
+          print("patched alignment", n1, n2, n3)
+          PY
       - name: Build 8188fu.ko
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"

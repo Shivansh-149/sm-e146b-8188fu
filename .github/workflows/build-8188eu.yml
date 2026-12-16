@@ -59,6 +59,23 @@ jobs:
           ./scripts/config --enable MODVERSIONS
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 -j2 prepare modules_prepare
+      - name: Fix arm64 sta_info alignment
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path('rtl8188eus/core/rtw_sta_mgt.c')
+          s = p.read_text()
+          s, n1 = re.subn(r'rtw_zvmalloc\(sizeof\(struct sta_info\) \* NUM_STA \+ 4\)',
+                           'rtw_zvmalloc(sizeof(struct sta_info) * NUM_STA + 8)', s)
+          s, n2 = re.subn(r'pstapriv->pstainfo_buf = pstapriv->pallocated_stainfo_buf \+ 4 -\s*\n\s*\(\(SIZE_PTR\)\(pstapriv->pallocated_stainfo_buf\) & 3\);',
+                           'pstapriv->pstainfo_buf = (u8 *)(((SIZE_PTR)pstapriv->pallocated_stainfo_buf + 7) & ~(SIZE_PTR)7);',
+                           s)
+          s, n3 = re.subn(r'rtw_vmfree\(pstapriv->pallocated_stainfo_buf, sizeof\(struct sta_info\) \* NUM_STA \+ 4\)',
+                           'rtw_vmfree(pstapriv->pallocated_stainfo_buf, sizeof(struct sta_info) * NUM_STA + 8)', s)
+          assert (n1, n2, n3) == (1, 1, 2), (n1, n2, n3)
+          p.write_text(s)
+          print("patched alignment", n1, n2, n3)
+          PY
       - name: Build 8188eu.ko
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
